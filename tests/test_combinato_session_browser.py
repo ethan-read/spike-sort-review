@@ -537,7 +537,7 @@ class SessionBrowserTests(unittest.TestCase):
                      sortdir=str(self.root / "other"))
         path = Path(other["sortdir"]) / "sort_cat.h5"
         path.parent.mkdir()
-        shutil.copyfile(Path(key[0]) / "sort_cat.h5", path)
+        w.backend.sorting_manager.sorting.snapshot(path)
         w.catalog.records.append(other)
         with patch.object(QDialog, "exec_", return_value=QDialog.Rejected):
             w.reset_sort_button.click()
@@ -686,7 +686,19 @@ class SessionBrowserTests(unittest.TestCase):
         w = self.window
         original = Path(self.records[0]["run_key"])
         destination = original.parent / "B"
-        shutil.copytree(original, destination)
+        # Snapshot open HDF5 handles through their owning libraries.
+        handles = {Path(f.filename): f for backend, _ in w.backends.values()
+                   for f in self.handles_for(backend)}
+
+        def copy_fixture(src, dst):
+            handle = handles.get(Path(src))
+            if handle is None:
+                return shutil.copy2(src, dst)
+            handle.flush()
+            Path(dst).write_bytes(handle.get_file_image())
+            return dst
+
+        shutil.copytree(original, destination, copy_function=copy_fixture)
         records = [
             dict(
                 record,

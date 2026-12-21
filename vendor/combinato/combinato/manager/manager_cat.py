@@ -124,6 +124,16 @@ class SortingFile(object):
         idx = self.types[:, 0] == gid
         return self.types[idx, 1][0]
 
+    def snapshot(self, destination):
+        """Copy the live catalog without opening a second reader on Windows."""
+        self.h5fid.flush()
+        if os.name == 'nt':
+            # HDF5 holds an exclusive byte-range lock on a writable catalog.
+            with open(destination, 'wb') as out:
+                out.write(self.h5fid.get_file_image())
+        else:
+            shutil.copy2(self._filename, destination)
+
     def save_groups_and_types(self, groups, types, stage=None):
         """Publish both curation tables together, preserving the last good file.
 
@@ -136,14 +146,13 @@ class SortingFile(object):
             self.h5fid = tables.open_file(self._filename, 'r+')
         if self.h5fid.mode == 'r':
             raise tables.FileModeError('The sorting is open read-only')
-        self.h5fid.flush()
         temporary = None
         try:
             descriptor, temporary = tempfile.mkstemp(
                 prefix='.sort-save-', suffix='.h5',
                 dir=os.path.dirname(self._filename))
             os.close(descriptor)
-            shutil.copy2(self._filename, temporary)
+            self.snapshot(temporary)
             with tables.open_file(temporary, 'r+') as staged:
                 if staged.root.groups.shape != groups.shape:
                     staged.remove_node('/', 'groups')
@@ -158,7 +167,7 @@ class SortingFile(object):
                         np.array_equal(staged.root.types[:], types)):
                     raise ValueError('Could not verify staged groups and types')
                 staged.flush()
-            with open(temporary, 'rb') as staged:
+            with open(temporary, 'r+b') as staged:
                 os.fsync(staged.fileno())
             self.h5fid.close()
             try:

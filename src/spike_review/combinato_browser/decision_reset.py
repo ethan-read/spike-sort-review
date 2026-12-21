@@ -52,11 +52,14 @@ def reset_reviews(records, store, project_root, live):
     modified = []
     closed = {}
 
-    def stage(path, sig):
+    def stage(path, sig, live_sorting=None):
         relative = path.relative_to(root)
         saved = backup / "before" / relative
         saved.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, saved)
+        if live_sorting is None:
+            shutil.copy2(path, saved)
+        else:
+            live_sorting.snapshot(saved)
         temp = backup / f"pending-{len(changes)}"
         shutil.copy2(saved, temp)
         changes.append((path, sig, saved, temp))
@@ -96,7 +99,7 @@ def reset_reviews(records, store, project_root, live):
                 if not np.array_equal(values, new):
                     updates[key] = new
             if updates:
-                temp = stage(path, sig)
+                temp = stage(path, sig, sorting if session is not None else None)
                 with tables.open_file(temp, "r+") as output:
                     for key, values in updates.items():
                         node = output.get_node(key)
@@ -128,7 +131,7 @@ def reset_reviews(records, store, project_root, live):
                 raise RuntimeError(
                     f"Review changed during reset. Retry after closing other viewers. {path}"
                 )
-            with temp.open("rb") as stream:
+            with temp.open("r+b") as stream:
                 os.fsync(stream.fileno())
         published = []
         try:

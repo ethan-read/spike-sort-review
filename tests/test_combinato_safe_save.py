@@ -52,7 +52,10 @@ class SafeSaveTests(unittest.TestCase):
         if self.sorting.h5fid.isopen:
             self.sorting.h5fid.flush()
         snapshot = self.path.parent / 'verify.h5'
-        shutil.copyfile(self.path, snapshot)
+        if self.sorting.h5fid.isopen:
+            self.sorting.snapshot(snapshot)
+        else:
+            shutil.copyfile(self.path, snapshot)
         with tables.open_file(str(snapshot), 'r') as saved:
             np.testing.assert_array_equal(saved.root.groups[:], groups)
             np.testing.assert_array_equal(saved.root.types[:], types)

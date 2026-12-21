@@ -8,7 +8,7 @@ The snapshot under vendor/combinato includes the tracked Python, Qt UI and Cytho
 
 - `cluster/create_groups.py` refuses destructive automatic regrouping of curated sorts.
 - `guisort/sessions.py` passes the staging callback through the save path.
-- `manager/manager_cat.py` stages saves, manages handle recovery and handles singleton event selections.
+- `manager/manager_cat.py` stages saves, snapshots live HDF5 catalogs through PyTables on Windows to respect file locks, manages handle recovery and handles singleton event selections.
 
 A historical patch covering only the manager is insufficient. Preserve all three changes when rebasing. Compiled extensions, SPC binaries, generated options, installed packages and logs are excluded. Review provenance, distribution terms and platform compatibility before including native components. Review the GUI dependency licenses and obtain a lab licensing decision before distribution.
 

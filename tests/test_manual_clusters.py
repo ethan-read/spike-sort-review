@@ -176,11 +176,9 @@ class ManualTests(unittest.TestCase):
 
     def test_failed_publish_retry_and_undo(self):
         from PyQt5.QtWidgets import QMessageBox
-        import shutil
         import tables
 
         w = self.window
-        path = Path(w.opened_sort) / "sort_cat.h5"
         s = w.backend.sorting_manager.sorting
         original = s.classes.copy()
         with (
@@ -195,7 +193,7 @@ class ManualTests(unittest.TestCase):
             self.assertTrue(w.backend.sessions.dirty)
             self.assertEqual(s.classes[0], 1)
             errors.assert_called_once()
-            shutil.copyfile(path, self.root / "check.h5")
+            s.snapshot(self.root / "check.h5")
             with tables.open_file(str(self.root / "check.h5")) as saved:
                 np.testing.assert_array_equal(saved.root.classes[:], original)
                 self.assertNotIn("curation", saved.root)
