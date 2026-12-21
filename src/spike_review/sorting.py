@@ -414,7 +414,7 @@ def run(args, workspace=PROJECT_ROOT):
         )
         raise
     print(
-        f"Completed {name} in {dest}. Refresh the viewer and choose Sorting → {name} → Open."
+        f"Completed {name} in {dest}. Refresh the viewer, select {name} under Sorting and click Open."
     )
 
 

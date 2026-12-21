@@ -327,13 +327,19 @@ class NavigationController:
         table.setSelectionBehavior(QAbstractItemView.SelectRows)
         table.setSelectionMode(QAbstractItemView.SingleSelection)
         table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        header = table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.Stretch)
+        # The label has a small, fixed vocabulary. Reserve extra space for
+        # channel names instead of stretching this column on wider dialogs.
+        header.setSectionResizeMode(3, QHeaderView.Fixed)
+        labels = {-1: "Artifact", 0: "Unassigned", 1: "Multi-unit", 2: "Single-unit"}
+        metrics = table.fontMetrics()
+        table.setColumnWidth(3, max(metrics.horizontalAdvance(s) for s in labels.values()) + 24)
         layout.addWidget(table)
         status = QLabel()
         layout.addWidget(status)
         open_button = QPushButton("Open selected group")
         layout.addWidget(open_button)
-        labels = {-1: "Artifact", 0: "Unassigned", 1: "Multi-unit", 2: "Single-unit"}
         visible_rows = []
 
         def fill():
