@@ -13,7 +13,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: uv sync --locked
-      - run: uv run --locked python -m unittest discover -s tests
+      - run: uv run --locked python -X faulthandler -m unittest discover -v -s tests
         env:
           QT_QPA_PLATFORM: offscreen
       - run: uv run --offline --locked spike-review doctor
