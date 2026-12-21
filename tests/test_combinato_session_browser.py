@@ -1181,7 +1181,14 @@ class SessionBrowserTests(unittest.TestCase):
             table = dialog.findChild(QTableWidget)
             headers = [table.horizontalHeaderItem(i).text() for i in range(table.columnCount())]
             self.assertIn("Confidence", headers)
-            self.assertLess(table.columnWidth(3), 160)
+            # The offscreen Windows font can require more than 160 pixels
+            # for a single label. Check that labels fit without excess space.
+            metrics = table.fontMetrics()
+            longest = max(metrics.horizontalAdvance(label)
+                          for label in ("Artifact", "Unassigned", "Multi-unit", "Single-unit"))
+            width = table.columnWidth(3)
+            self.assertGreaterEqual(width, longest)
+            self.assertLessEqual(width, longest + 32)
             values = {(table.item(r, 1).text(), table.item(r, 2).text()): table.item(r, 4).text()
                       for r in range(table.rowCount())}
             self.assertEqual(values[("Positive", "1")], "High")

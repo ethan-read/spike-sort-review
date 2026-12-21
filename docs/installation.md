@@ -33,7 +33,7 @@ Keep real identifiers, screenshots, paths and notes out of issue reports. Reprod
 | Check | Result |
 |---|---|
 | Apple silicon macOS, installed wheel | Seven synthetic integration tests passed with native Qt and again offscreen. A separate Cocoa launch check displayed the inventory, opened a sort, changed group, saved a note and recovered it after refresh. |
-| Windows x64 | Binary-only dependency resolution passed for Python 3.11. Installation, Qt launch, navigation, saving and reopening on Windows remain unverified. |
+| Windows x64 | The Windows runner uses Python 3.11 and synthetic datasets to check installation, offscreen Qt navigation, saving and reopening. A colleague still needs to check the visible interface with real data. The external sorter is optional for review. |
 | Hosted CI and colleague pilots | The [macOS and Windows workflow](../.github/workflows/ci.yml) runs on pushes and pull requests. Colleague pilots are outstanding. No native sorting support is claimed. |
 
 For development, use `uv run --locked python -m unittest discover -s tests`. Set `QT_QPA_PLATFORM=offscreen` for unattended tests. CI also installs the built wheel outside the checkout and exercises it with synthetic inputs.

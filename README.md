@@ -4,13 +4,15 @@ Review Combinato spike sortings locally. Each reviewer keeps independent assignm
 
 ## First launch
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) once. With access to this private repository, run these commands in macOS Terminal or Windows PowerShell.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) once. With Git installed, run these commands in macOS Terminal or Windows PowerShell. No GitHub account is required to clone the application.
 
 ```sh
 git clone https://github.com/ethan-read/spike-sort-review.git
 cd spike-sort-review
 uv run --locked spike-review
 ```
+
+On Windows, you can review and curate existing sorts without installing a clustering executable. If `doctor` reports that the optional sorter is missing, you can continue reviewing.
 
 The first run needs internet access to set up the project's Python 3.11 environment and locked dependencies. Leave your system Python and Conda environment alone. If setup stops before the viewer opens, check that `uv --version` works in a new terminal, then try `uv sync --locked` to see the download or installation error. Once installed, run `uv run spike-review doctor` for local diagnostics.
 
