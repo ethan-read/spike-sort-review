@@ -11,7 +11,7 @@ from spike_review.extended_cluster_thumbnails import source_for_sort
 def recording_windows(datafile):
     """Return verified event-time windows, preserving recording pauses."""
     run_path = Path(datafile).parent.parent / 'RUN.json'
-    info = json.loads(run_path.read_text())
+    info = json.loads(run_path.read_text(encoding='utf-8'))
     rate = float(info['sample_rate_hz'])
     if not np.isfinite(rate) or rate <= 0:
         raise ValueError('Invalid sample rate')
@@ -26,7 +26,7 @@ def recording_windows(datafile):
         raise ValueError('Invalid source interval')
     units = info.get('timestamp_units', '')
     if 'HDF5 event times are ms since first retained sample' in units:
-        manifest = json.loads(Path(info['input_manifest']).read_text())
+        manifest = json.loads(Path(info['input_manifest']).read_text(encoding='utf-8'))
         if (manifest['sample_rate_hz'] != rate or interval !=
                 [manifest['source_sample_start'], manifest['source_sample_stop_exclusive']]):
             raise ValueError('Sorting timing does not match the shared manifest')

@@ -46,7 +46,7 @@ def metadata(record):
             raise ValueError("No verified packet clock")
         return record["clock"], [0, record["parts"][-1]["combined_stop"]], record["rate"], [record["manifest"]]
     run_path = Path(record['datafile']).parent.parent / 'RUN.json'
-    info = json.loads(run_path.read_text())
+    info = json.loads(run_path.read_text(encoding='utf-8'))
     rate = info['sample_rate_hz']
     if 'source_sample_interval' in info:
         interval = info['source_sample_interval']
@@ -62,7 +62,7 @@ def metadata(record):
         manifest_path = Path(manifest)
         if not manifest_path.is_file():
             raise ValueError('The shared packet-clock manifest is unavailable.')
-        shared = json.loads(manifest_path.read_text())
+        shared = json.loads(manifest_path.read_text(encoding='utf-8'))
         if (interval != [shared['source_sample_start'], shared['source_sample_stop_exclusive']]
                 or rate != shared['sample_rate_hz']):
             raise ValueError('Sorting timing does not match the shared manifest.')
@@ -80,7 +80,7 @@ def metadata(record):
     if origin_samples not in origin and origin_seconds not in origin:
         raise ValueError('The sorting event-time origin is not documented in a supported format.')
     cleaning_path = Path(info['preprocessing'])
-    cleaning = json.loads(cleaning_path.read_text())
+    cleaning = json.loads(cleaning_path.read_text(encoding='utf-8'))
     if 'retained_source_samples' in cleaning:
         clean_interval = cleaning['retained_source_samples']
     elif 'source_sample_interval' in cleaning:
@@ -130,11 +130,11 @@ def time_windows(record, interval, rate):
         return windows(record)
     """Return half-open event-time windows, preserving pauses between segments."""
     run = Path(record['datafile']).parent.parent / 'RUN.json'
-    info = json.loads(run.read_text())
+    info = json.loads(run.read_text(encoding='utf-8'))
     parts = info.get('concatenated_segments')
     if not parts:
         return [(0.0, (interval[1] - interval[0]) * 1000.0 / rate)]
-    manifest = json.loads(Path(info['input_manifest']).read_text())
+    manifest = json.loads(Path(info['input_manifest']).read_text(encoding='utf-8'))
     manifest_parts = manifest.get('concatenated_segments')
     if manifest_parts is None:
         # Some single-segment sortings describe their sole segment in RUN.json
@@ -188,11 +188,11 @@ def inventory_snapshot(target, peers):
     paths = set()
     target_run = Path(target['datafile']).parent.parent / 'RUN.json'
     paths.add(str(target_run))
-    run = json.loads(target_run.read_text())
+    run = json.loads(target_run.read_text(encoding='utf-8'))
     manifest_path = Path(run['input_manifest']) if run.get('input_manifest') else None
     if manifest_path is not None:
         paths.add(str(manifest_path))
-        manifest = json.loads(manifest_path.read_text())
+        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
         expected.update(manifest.get('channel_order', []))
         expected.update(manifest.get('source_files', {}))
         if manifest.get('source_clock'):
@@ -200,7 +200,7 @@ def inventory_snapshot(target, peers):
     elif run.get('preprocessing'):
         cleaning_path = Path(run['preprocessing'])
         paths.add(str(cleaning_path))
-        cleaning = json.loads(cleaning_path.read_text())
+        cleaning = json.loads(cleaning_path.read_text(encoding='utf-8'))
         source = cleaning_source(cleaning)
         paths.add(str(source.parent))
         name = source.name
@@ -217,11 +217,11 @@ def inventory_snapshot(target, peers):
         run_path = Path(record['datafile']).parent.parent / 'RUN.json'
         paths.add(str(run_path))
         try:
-            info = json.loads(run_path.read_text())
+            info = json.loads(run_path.read_text(encoding='utf-8'))
             if info.get('preprocessing'):
                 cleaning_path = Path(info['preprocessing'])
                 paths.add(str(cleaning_path))
-                cleaning = json.loads(cleaning_path.read_text())
+                cleaning = json.loads(cleaning_path.read_text(encoding='utf-8'))
                 if cleaning.get('source'):
                     paths.add(str(cleaning_source(cleaning)))
         except (OSError, ValueError, KeyError):
@@ -236,11 +236,11 @@ def inventory_snapshot(target, peers):
         if channel_dir.is_dir():
             paths.update(str(path) for path in channel_dir.glob('data_*.h5'))
         try:
-            peer_run = json.loads((channel_dir.parent / 'RUN.json').read_text())
+            peer_run = json.loads((channel_dir.parent / 'RUN.json').read_text(encoding='utf-8'))
             if peer_run.get('preprocessing'):
                 cleaning_path = Path(peer_run['preprocessing'])
                 paths.add(str(cleaning_path))
-                cleaning = json.loads(cleaning_path.read_text())
+                cleaning = json.loads(cleaning_path.read_text(encoding='utf-8'))
                 if cleaning.get('source'):
                     paths.add(str(cleaning_source(cleaning)))
         except (OSError, ValueError, KeyError):
@@ -387,7 +387,7 @@ def calculate(target, peers, target_times, target_groups, output_dir, cancel=Non
             skipped.append(f"{record['channel']} {record['polarity']}: {exc}")
     results.sort(key=lambda row: (row['matched'] / min(row['target_events'], row['peer_events']), row['matched']), reverse=True)
     if not target.get("portable") and Path(clock).is_file():
-        manifest_info = json.loads(Path(clock).read_text())
+        manifest_info = json.loads(Path(clock).read_text(encoding='utf-8'))
         recorded_channels = manifest_info.get('channel_order', list(manifest_info.get('source_files', {})))
         expected_channels = sorted(set(expected_channels) | (set(recorded_channels) - {target['channel']}))
     # The manifest may include channels without review folders. Read their
@@ -453,17 +453,18 @@ def calculate(target, peers, target_times, target_groups, output_dir, cancel=Non
     output_dir.mkdir(parents=True, exist_ok=True)
     key = hashlib.sha256((target['sortdir'] + ':' + str(target_groups['id'])).encode()).hexdigest()[:24]
     dest = output_dir / (key + '.json')
-    with tempfile.NamedTemporaryFile(mode='w', dir=output_dir, delete=False) as out:
-        try:
-            json.dump(payload, out, indent=2)
-            temp = out.name
-        except Exception:
-            os.unlink(out.name)
-            raise
+    temp = None
     try:
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=output_dir, delete=False) as out:
+            temp = out.name
+            json.dump(payload, out, indent=2)
         check_cancelled()
         os.replace(temp, dest)
-    except Exception:
-        os.unlink(temp)
-        raise
+        temp = None
+    finally:
+        if temp is not None:
+            try:
+                os.unlink(temp)
+            except OSError:
+                pass
     return payload

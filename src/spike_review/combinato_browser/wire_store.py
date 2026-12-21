@@ -39,7 +39,7 @@ def input_snapshot(target, records):
         add(path)
         if not path.is_file():
             return {}
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
 
     seen = set()
     for record in relevant:
@@ -144,7 +144,7 @@ def load_result(root, key, snapshot):
     path = result_path(root, key)
     if not path.exists():
         return None
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     if data.get("version") != VERSION or data.get("key") != json.loads(json.dumps(key)) or data.get("snapshot") != snapshot:
         return None
     result = data["result"]

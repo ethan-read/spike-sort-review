@@ -39,3 +39,17 @@ Validation rechecks component inventories, checksums, packet timing, identities,
 The viewer and validator also support three sibling folders, `core`, `traces-si` and `traces-lrr`. Each folder has its own `checksums.json`. Extract the core ZIP into a new directory, then extract either or both optional trace ZIPs into that same directory. Select the parent directory in the viewer. Avoid nesting another copy under it. A single combined `traces` folder is an alternative to the two method folders. Keep the two layouts separate.
 
 For subject downloads, the ZIP name and its top-level folder use the form `traces-subject-91-lrr` or `traces-subject-91-si` for a subject named `subject_91`. Extract each next to `core`. Each includes all available traces for that subject and method. Do not combine overlapping bundles.
+
+## Export lightweight results for a separate Git repository
+
+Keep `core.zip` and voltage traces in separate storage. To publish small review outputs (metadata, event-time lists and 2×2 summary plots — with no thumbnails, HDF5 files, waveforms, or continuous traces) into a separate private results repository:
+
+```sh
+uv run spike-review export-results "/path/to/SpikeReviewData" "/path/to/results-repo"
+```
+
+- Outputs `manifest.json`, `README.md`, and per-sort `metadata.json`, `events/group_<id>.txt` (plain-text event times in ms, loadable with `numpy.loadtxt(path, comments="#")`), and `plots/group_<id>.png` for populated SU and MU groups.
+- Uses your saved local review labels when present, or pass `--use-baseline` to export the dataset's baseline labels.
+- Reviewer notes and confidence are excluded by default. Pass `--include-notes --author "Name"` to write matching entries to `shared-notes.json` (in the same format the viewer reads alongside `core/`).
+- Filter with repeatable `--subject`, `--recording`, `--channel`, or `--method` flags. Use `--candidates-only`, `--all-plots`, or `--no-plots` as needed.
+- Pass `--replace` to update an existing results repository checkout; `.git` and unrelated files are preserved.

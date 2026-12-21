@@ -11,7 +11,7 @@ UNKNOWN = "Not recorded"
 def read(path):
     if not path or not Path(path).is_file():
         return {}
-    return json.loads(Path(path).read_text())
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def clock(seconds):
@@ -387,7 +387,7 @@ def describe(root, record, *, cancel):
     for i, log in enumerate(logs):
         if not log.is_file():
             continue
-        with log.open() as stream:
+        with log.open(encoding="utf-8") as stream:
             actual = set()
             for row in csv.DictReader(stream):
                 if cancel.is_set():

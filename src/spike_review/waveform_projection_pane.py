@@ -168,7 +168,7 @@ def waveform_time_axis(record, sample_count):
         if record.get("portable"):
             return np.arange(sample_count)*1000/record["rate"], "Time from waveform start (ms)"
         run = FilePath(record["datafile"]).parent.parent / "RUN.json"
-        info = json.loads(run.read_text())
+        info = json.loads(run.read_text(encoding="utf-8"))
         rate = float(info["sample_rate_hz"])
         if not np.isfinite(rate) or rate <= 0:
             raise ValueError("Invalid sampling rate")

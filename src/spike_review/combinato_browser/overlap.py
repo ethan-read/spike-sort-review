@@ -89,7 +89,7 @@ class OverlapController:
         if not path.is_file():
             return
         try:
-            payload = json.loads(path.read_text())
+            payload = json.loads(path.read_text(encoding="utf-8"))
             if not self.is_current(payload, target):
                 self.show(payload, stale=True)
                 return

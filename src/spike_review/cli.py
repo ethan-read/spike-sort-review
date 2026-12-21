@@ -173,6 +173,46 @@ def main(argv=None):
         help="use original automatic groups and labels instead of saved review choices",
     )
     export.add_argument("--warning", default="")
+    results = commands.add_parser(
+        "export-results",
+        help="export lightweight metadata, event-time lists and summary plots for Git",
+    )
+    results.add_argument("dataset", type=Path)
+    results.add_argument("destination", type=Path)
+    for flag in ("subject", "recording", "channel", "method"):
+        results.add_argument("--" + flag, action="append", default=[])
+    results.add_argument(
+        "--candidates-only",
+        action="store_true",
+        help="export only populated MU and SU groups",
+    )
+    plot_mode = results.add_mutually_exclusive_group()
+    plot_mode.add_argument(
+        "--all-plots",
+        action="store_true",
+        help="also render summary PNG plots for artifact and unassigned groups",
+    )
+    plot_mode.add_argument(
+        "--no-plots",
+        action="store_true",
+        help="skip PNG plot generation",
+    )
+    results.add_argument(
+        "--include-notes",
+        action="store_true",
+        help="include matching reviewer notes (shared-notes.json) and confidence",
+    )
+    results.add_argument("--author", default="", help="signature appended to exported notes")
+    results.add_argument(
+        "--use-baseline",
+        action="store_true",
+        help="ignore local review edits and export dataset baseline groups/types",
+    )
+    results.add_argument(
+        "--replace",
+        action="store_true",
+        help="replace a previous export in destination while preserving .git and other files",
+    )
     commands.add_parser("validate", help="verify exported files").add_argument(
         "folder", type=Path
     )
@@ -197,6 +237,38 @@ def main(argv=None):
             OverflowError,
         ) as exc:
             parser.error(str(exc))
+        return 0
+    if args.command == "export-results":
+        import json
+        from . import results_export
+
+        try:
+            result = results_export.export_results(
+                args.dataset,
+                args.destination,
+                subjects=args.subject,
+                recordings=args.recording,
+                channels=args.channel,
+                methods=args.method,
+                candidates_only=args.candidates_only,
+                plots=not args.no_plots,
+                all_plots=args.all_plots,
+                include_notes=args.include_notes,
+                author=args.author,
+                use_baseline=args.use_baseline,
+                replace=args.replace,
+            )
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+            RuntimeError,
+            IndexError,
+            OverflowError,
+        ) as exc:
+            parser.error(str(exc))
+        print(json.dumps(result, indent=2))
         return 0
     if args.command in ("export", "validate"):
         import json

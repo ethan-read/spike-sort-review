@@ -49,7 +49,7 @@ def sources(root, record):
         return [record["raw"]]
     channel = record["channel"]
     run = Path(record["datafile"]).parents[1] / "RUN.json"
-    info = json.loads(run.read_text()) if run.exists() else {}
+    info = json.loads(run.read_text(encoding="utf-8")) if run.exists() else {}
     parts = info.get("concatenated_segments") or [{}]
     paths = []
     for part in parts:

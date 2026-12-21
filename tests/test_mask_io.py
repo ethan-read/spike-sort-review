@@ -111,7 +111,10 @@ class MaskIOTests(unittest.TestCase):
             target = root / "canonical.h5"
             alias = root / "alias.h5"
             save_mask(target, np.zeros_like(source))
-            alias.symlink_to(target.name)
+            try:
+                alias.symlink_to(target.name)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"symlinks unavailable: {exc}")
             save_mask(alias, source)
             self.assertTrue(alias.is_symlink())
             np.testing.assert_array_equal(np.asarray(open_mask(alias)), source)

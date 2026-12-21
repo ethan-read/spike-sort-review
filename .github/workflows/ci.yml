@@ -1,0 +1,47 @@
+name: Portable tests
+on: [push, pull_request]
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.11'
+      - run: uv sync --locked
+      - run: uv run --locked python -m unittest discover -s tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - run: uv run --offline --locked spike-review doctor
+      - run: uv build --wheel
+      - name: Smoke-test installed wheel outside checkout
+        shell: bash
+        run: |
+          wheel="$(pwd)/$(find dist -name '*.whl' -print -quit)"
+          temp="$RUNNER_TEMP"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            temp="$(cygpath -m "$RUNNER_TEMP")"
+            wheel="$(cygpath -m "$wheel")"
+          fi
+          uv venv --python 3.11 "$temp/spike-wheel-env"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            bin="$temp/spike-wheel-env/Scripts"
+            python="$bin/python.exe"
+          else
+            bin="$temp/spike-wheel-env/bin"
+            python="$bin/python"
+          fi
+          uv export --locked --no-emit-project --format requirements-txt --output-file "$temp/spike-requirements.txt"
+          uv pip install --python "$python" -r "$temp/spike-requirements.txt" "$wheel"
+          mkdir -p "$temp/review smoke"
+          cp tests/portable_fixture.py tests/test_portable_browser.py "$temp/review smoke/"
+          cd "$temp/review smoke"
+          echo 'raise RuntimeError("ambient settings imported")' > local_options.py
+          "$bin/spike-review" doctor
+          "$python" -m unittest test_portable_browser
+        env:
+          QT_QPA_PLATFORM: offscreen

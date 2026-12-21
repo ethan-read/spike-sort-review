@@ -237,7 +237,7 @@ def voltage_chunks(inputs, directory, run, target, segments, transforms):
         if (path.parent / "PACKAGE_TRANSFORM.json").exists():
             # Only the rebuilt runs explicitly name the quantized counts as sorter input.
             meta = json.loads(
-                inputs.file(path.parent, "PACKAGE_TRANSFORM.json").read_text()
+                inputs.file(path.parent, "PACKAGE_TRANSFORM.json").read_text(encoding="utf-8")
             )
             require(
                 key == "clean_counts"
@@ -419,14 +419,14 @@ def export_events(inputs, folder, core, run, timing, automatic):
 
 
 def export_channel(inputs, out, name, path, voltage, warning, npy, automatic):
-    run = json.loads(path.read_text())
+    run = json.loads(path.read_text(encoding="utf-8"))
     directory = path.parents[2]
     manifest_path = inputs.file(directory, "MANIFEST.json")
     require(
         inputs.file(directory, run["input_manifest"]) == manifest_path,
         "Different input manifest",
     )
-    manifest = json.loads(manifest_path.read_text())
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     for key in ("subject", "session", "segment", "uv_per_count", "sample_rate_hz"):
         require(run[key] == manifest[key], f"Conflicting {key}")
     require(
@@ -492,7 +492,7 @@ def export_channel(inputs, out, name, path, voltage, warning, npy, automatic):
         traces = out / "traces" / source_id[:24]
         if traces.exists():
             require(
-                json.loads((traces / "trace.json").read_text())["id"] == source_id,
+                json.loads((traces / "trace.json").read_text(encoding="utf-8"))["id"] == source_id,
                 "Trace ID collision",
             )
             tmp.unlink()
@@ -717,7 +717,7 @@ def validate(root):
         require(not folder.is_symlink(), "Linked bundle")
         files = hashes(folder)
         require(
-            files and files == json.loads((folder / "checksums.json").read_text()),
+            files and files == json.loads((folder / "checksums.json").read_text(encoding="utf-8")),
             f"{kind} checksums or file inventory changed",
         )
         sizes[kind] = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
@@ -807,7 +807,7 @@ def export(
                     continue
                 found.add(channel)
                 path = inputs.file(folder, path)
-                data = json.loads(path.read_text())
+                data = json.loads(path.read_text(encoding="utf-8"))
                 if not channels and set(data["clustering_status"].values()) <= {
                     "no_detections",
                     "below_minimum_for_clustering",

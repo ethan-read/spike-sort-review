@@ -168,7 +168,7 @@ def _clock_key(record):
     if clock.startswith("neuralynx-packet-clock-sha256:"):
         return clock, tuple(interval), rate, tuple(windows)
     manifest_path = Path(clock)
-    manifest = json.loads(manifest_path.read_text())
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if not manifest.get("source_clock"):
         raise ValueError("No packet-clock file available for comparing methods")
     path = manifest_path.parent / manifest["source_clock"]
@@ -340,9 +340,9 @@ def calculate_wire_means(target, records, times, cancel=None):
                     else "multiple compatible runs; select an unambiguous run"
                 )
             )
-    run = json.loads((Path(target["datafile"]).parent.parent / "RUN.json").read_text())
+    run = json.loads((Path(target["datafile"]).parent.parent / "RUN.json").read_text(encoding="utf-8"))
     if run.get("input_manifest"):
-        manifest = json.loads(Path(run["input_manifest"]).read_text())
+        manifest = json.loads(Path(run["input_manifest"]).read_text(encoding="utf-8"))
         inventory = manifest.get("channel_order") or list(manifest.get("source_files", {}))
     elif run.get("preprocessing"):
         from spike_review.combinato_cross_channel_overlap import inventory_snapshot

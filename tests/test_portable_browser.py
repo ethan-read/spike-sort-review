@@ -86,6 +86,9 @@ class PortableBrowser(unittest.TestCase):
         before = snapshot()
         for p in folder.iterdir():
             p.chmod(0o444)
+        self.addCleanup(
+            lambda: [p.chmod(0o644) for p in self.folder.rglob("*") if p.is_file()]
+        )
         w = self.launch(self.profile)
         b = w.browser
         gid = b.current_group().groupId
@@ -107,8 +110,6 @@ class PortableBrowser(unittest.TestCase):
         independent = self.launch(self.root / "another")
         self.assertEqual(independent.browser.current_group().group_type, original)
         self.assertEqual(independent.browser.notes_view.toPlainText(), "")
-        for p in (self.folder / "one").iterdir():
-            p.chmod(0o644)
 
     def test_peer_calibration_and_timing(self):
         make_run(self.folder)

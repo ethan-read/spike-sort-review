@@ -18,7 +18,7 @@ def source_for_sort(datafile):
     """Return validated run metadata; reject ambiguous time origins and missing inputs."""
     comb_dir=Path(datafile).parent.parent;run=comb_dir/'RUN.json'
     if not run.is_file():raise ValueError('No run metadata for this sorting')
-    info=json.loads(run.read_text())
+    info=json.loads(run.read_text(encoding='utf-8'))
     if 'trace' in info and 'uv_per_count' in info:
         return int16_source(comb_dir.parent.parent, info)
     source=Path(info.get('input',''))
@@ -31,7 +31,7 @@ def source_for_sort(datafile):
     scale = 1.0
     expected_count = None
     if transform_path.is_file():
-        transform = json.loads(transform_path.read_text())
+        transform = json.loads(transform_path.read_text(encoding='utf-8'))
         if transform.get('transform') != 'clip then quantize to int16':
             raise ValueError('The restored trace has an unknown post-sorting transform')
         scale = float(transform['uv_per_count'])
@@ -53,7 +53,7 @@ def source_for_sort(datafile):
     verified_length = None
     if info.get('preprocessing') and 'source_interval_s' in info:
         try:
-            cleaning = json.loads(Path(info['preprocessing']).read_text())
+            cleaning = json.loads(Path(info['preprocessing']).read_text(encoding='utf-8'))
         except (OSError, ValueError):
             cleaning = {}
         stop = round(float(info['source_interval_s'][1]) * fs)
@@ -77,7 +77,7 @@ def int16_source(segment_dir, info):
         raise ValueError('This sorting used filtering or denoising not represented by the saved trace')
     if 'HDF5 event times are ms since first retained sample' not in info.get('timestamp_units', ''):
         raise ValueError('The saved event time origin is not documented in the expected format')
-    manifest = json.loads((segment_dir / 'MANIFEST.json').read_text())
+    manifest = json.loads((segment_dir / 'MANIFEST.json').read_text(encoding='utf-8'))
     fs = float(info['sample_rate_hz'])
     start, stop = info['source_sample_interval']
     scale = float(info['uv_per_count'])

@@ -12,14 +12,14 @@ def open_mask(datafile):
     run_path = Path(datafile).parent.parent / 'RUN.json'
     if not run_path.is_file():
         return None
-    info = json.loads(run_path.read_text())
+    info = json.loads(run_path.read_text(encoding='utf-8'))
     if not info.get('mask'):
         return None
     if ('HDF5 event times are ms since first retained sample' not in info.get('timestamp_units', '')
             or not info.get('input_manifest')):
         raise ValueError('The mask timing is not documented in a supported format.')
     manifest_path = Path(info['input_manifest'])
-    manifest = json.loads(manifest_path.read_text())
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     rate = float(info['sample_rate_hz'])
     start, stop = info['source_sample_interval']
     if (not np.isfinite(rate) or rate <= 0 or rate != float(manifest['sample_rate_hz'])

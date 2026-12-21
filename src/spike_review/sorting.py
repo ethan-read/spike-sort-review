@@ -274,7 +274,7 @@ def cluster(folder, sign, settings, binary):
     )
     for cmd in commands:
         log = folder / f"{sign}_{cmd[0]}.log"
-        with log.open("w") as stream:
+        with log.open("w", encoding="utf-8") as stream:
             result = subprocess.run(
                 [
                     sys.executable,
