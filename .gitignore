@@ -36,4 +36,3 @@
 /build/
 /dist/
 **/*.egg-info/
-!/docs/ci.yml

@@ -1168,12 +1168,16 @@ class SessionBrowserTests(unittest.TestCase):
                 feature.job.submit(lambda: None)
 
     def test_summary_shows_saved_and_default_confidence(self):
-        from PyQt5.QtCore import QTimer
-        from PyQt5.QtWidgets import QApplication, QTableWidget
+        from PyQt5.QtWidgets import QApplication, QDialog, QTableWidget
         w = self.window
         w.confidence_options["high"].click()
-        def check():
-            dialog = QApplication.activeModalWidget()
+
+        # Keep assertions on the unittest stack. Exceptions in a Qt timer can
+        # terminate the interpreter or leave the modal loop running in CI.
+        def check(dialog):
+            dialog.show()
+            self.addCleanup(dialog.close)
+            QApplication.processEvents()
             table = dialog.findChild(QTableWidget)
             headers = [table.horizontalHeaderItem(i).text() for i in range(table.columnCount())]
             self.assertIn("Confidence", headers)
@@ -1183,8 +1187,8 @@ class SessionBrowserTests(unittest.TestCase):
             self.assertEqual(values[("Positive", "1")], "High")
             self.assertEqual(values[("Positive", "2")], "Low")
             dialog.accept()
-        QTimer.singleShot(0, check)
-        w.navigation.show_recording_summary()
+        with patch.object(QDialog, "exec_", check):
+            w.navigation.show_recording_summary()
 
     def test_summary_navigation_opens_the_requested_channel_polarity_and_group(self):
         w = self.window
