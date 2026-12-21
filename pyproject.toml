@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spike-sort-review"
+version = "0.2.0"
+requires-python = ">=3.11,<3.12"
+license-files = ["THIRD_PARTY_NOTICES.md", "vendor/combinato/LICENSE.txt"]
+dependencies = [
+  "numpy>=1.26,<2",
+  "scipy>=1.15,<1.16",
+  "PyWavelets>=1.6,<2",
+  "matplotlib>=3.8,<4",
+  "PyQt5>=5.15.10,<5.16",
+  "tables>=3.10,<4",
+  "blosc2>=4.17,<5",
+  "h5py>=3.11,<4",
+  "pandas>=2.2,<3",
+  "neo>=0.14,<0.15",
+  "platformdirs>=4,<5",
+]
+
+[project.scripts]
+spike-review = "spike_review.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src", "combinato" = "vendor/combinato/combinato"}
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src", "vendor/combinato"]
+include = ["spike_review*", "combinato*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+combinato = ["**/*.ui", "*.ui"]
+
+[tool.uv]
+required-environments = [
+  "sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "sys_platform == 'win32' and platform_machine == 'AMD64'",
+]
