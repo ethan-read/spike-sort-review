@@ -4,11 +4,9 @@ Start with README.md and docs/inventory.md. This repository is for reusable soft
 
 ## Local setup
 
-For a reviewer installation, install uv if needed. Extract the downloaded `core.zip` and any supplied `traces-*.zip` files into `~/SpikeReviewData` (`$HOME/SpikeReviewData` in PowerShell). Check the archive hashes against SHA256SUMS.txt when supplied. Each component folder should directly contain its own `checksums.json`. Avoid duplicate wrapper folders, leave .srv files compressed and preserve existing data. Keep software and data separate.
+For a reviewer installation, follow [docs/setup.md](docs/setup.md) from start to finish. Given the checkout and download locations, handle installation, extraction, verification and launch for the reviewer. Only `core.zip` is required for a new review installation. Missing trace bundles, shared notes and the optional sorter are expected. Do not ask the reviewer to organize files by hand.
 
-When supplied, copy `shared-notes.json` into the dataset root alongside `core`. Keep it out of Git and separate from personal notes. Do not change the contents of `core` or its checksums.
-
-From the checkout run `uv run --locked spike-review`. The viewer opens directly. For another approved storage location set `SPIKE_REVIEW_DATA` to that directory or run `uv run --locked spike-review open "path to data"` once to remember it. An explicit path takes priority, followed by the environment variable, a remembered existing folder and finally the home-folder default.
+From the checkout run `uv run --locked python -m spike_review.setup_data "path to downloads"`. The default data root is `~/SpikeReviewData` on macOS and `$HOME/SpikeReviewData` in PowerShell. Open that folder explicitly on first launch. For later launches an explicit path takes priority, followed by `SPIKE_REVIEW_DATA`, a remembered existing folder and the home-folder default.
 
 ## Data boundaries
 

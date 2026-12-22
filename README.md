@@ -4,19 +4,24 @@ Review Combinato spike sortings locally. Each reviewer keeps independent assignm
 
 ## First launch
 
+**Only `core.zip` is required for review.** Download it from the lab file share and leave it zipped. Give your agent the repository and download locations using the [setup instructions and copyable prompt](docs/setup.md). The agent can arrange the files and launch the viewer.
+
+### Manual installation
+
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) once. With Git installed, run these commands in macOS Terminal or Windows PowerShell. No GitHub account is required to clone the application.
 
 ```sh
 git clone https://github.com/ethan-read/spike-sort-review.git
 cd spike-sort-review
-uv run --locked spike-review
+uv run --locked python -m spike_review.setup_data "$HOME/Downloads"
+uv run --locked spike-review open "$HOME/SpikeReviewData"
 ```
 
 On Windows, you can review and curate existing sorts without installing a clustering executable. If `doctor` reports that the optional sorter is missing, you can continue reviewing.
 
 The first run needs internet access to set up the project's Python 3.11 environment and locked dependencies. Leave your system Python and Conda environment alone. If setup stops before the viewer opens, check that `uv --version` works in a new terminal, then try `uv sync --locked` to see the download or installation error. Once installed, run `uv run spike-review doctor` for local diagnostics.
 
-Ask your agent to extract the supplied data into **`~/SpikeReviewData`** in your home folder before launch. The required `core` folder and optional `traces-*` folders go side by side. See [setup instructions for agents](AGENTS.md#local-setup).
+Replace `$HOME/Downloads` with the folder containing your downloads if necessary. See [setup instructions](docs/setup.md) for optional files and custom storage locations.
 
 The review window opens directly and remembers your last sorting, channel and polarity. Use the top dropdowns and **Open** to switch. Click **Refresh** after adding data. With only the core files, you can still review groups and edit labels and notes.
 
