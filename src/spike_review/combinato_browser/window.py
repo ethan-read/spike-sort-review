@@ -33,6 +33,10 @@ from .runtime import PROJECT_ROOT
 
 
 class SessionBrowser(SpikeSorter):
+    # Trusted launchers can customize legacy folder discovery and navigation.
+    catalog_class = SortingCatalog
+    navigation_class = NavigationController
+
     def __init__(self, *, project_root=PROJECT_ROOT, records=None, backend_factory=Backend, inventory=None):
         if inventory is not None:
             self.inventory = inventory
@@ -45,8 +49,8 @@ class SessionBrowser(SpikeSorter):
         self.session = LoadedRun()
         self._closed = False
         self.curation = CurationController(self)
-        self.catalog = SortingCatalog(self.project_root, records)
-        self.navigation = NavigationController(self, self.catalog)
+        self.catalog = self.catalog_class(self.project_root, records)
+        self.navigation = self.navigation_class(self, self.catalog)
         self.notes = NotesController(self)
         self.overlap = OverlapController(self)
         self.thumbnails = ThumbnailController(self)
@@ -549,7 +553,7 @@ class SessionBrowser(SpikeSorter):
             self.overlap_button.setEnabled(self.caps["overlap"])
             self.wire_panel.button.setEnabled(self.caps["stack"])
         self.curation.update_buttons()
-        self.status_string = (
+        self.status_string = record.get("display_run") or (
             f"{record['subject']} · {record['session']} · {record['channel']} · "
             f"{record['run']} · {name}"
         )

@@ -63,7 +63,8 @@ class RecordingTests(TestCase):
         self.assertIn("75.00%", left[0][1])
         self.assertIn("2 equal blocks", right[0][1])
         self.assertIn("00:05–00:10", right[0][1])
-        self.assertIn("6.500 µV", right[1][1])
+        self.assertEqual(right[1][0], "Residual RMS mask")
+        self.assertIn("Threshold 6.500 µV", "\n".join([right[1][1], *details]))
         self.assertIn("180 s", right[-1][1])
 
     def test_combined_gap(self):

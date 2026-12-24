@@ -152,7 +152,8 @@ def acquisition(root, record, metadata):
     return list(dict.fromkeys(lines)) or ["Acquisition reference unavailable"]
 
 
-def describe(root, record, *, cancel):
+def describe(root, record, *, cancel, provenance=None):
+    """A trusted launcher may supply extra provenance for legacy recording layouts."""
     if record.get("portable"):
         ref=record["source_ref"]
         return ([("Sorting",record["run"]),("Source",ref["name"]),("Verification",record["trace_status"])],
@@ -169,8 +170,6 @@ def describe(root, record, *, cancel):
     target = m.get("targets", {}).get(ch, {})
     rows = mask_rows(target)
     info = m.get("input_sources", {}).get(ch, {}) or read(run.get("preprocessing"))
-    subject = record["subject"]
-    base = root / "outputs/sorting_comparison" / subject
     details = []
     timing = []
     models = []
@@ -203,6 +202,14 @@ def describe(root, record, *, cancel):
             details.append(f"{tag}{session} / {segment}")
         previous = end
         coeff = []
+        if provenance is not None:
+            meta, log, coeff = provenance.segment(
+                root, record, run, m, path, info, i, part, rows
+            )
+            if meta:
+                metadata.append(meta)
+            if log:
+                logs.append(log)
         edges = m.get("blocks_samples", m.get("blocks"))
         pred = (
             m.get("fit_models", {})
@@ -294,7 +301,12 @@ def describe(root, record, *, cancel):
         else "Valid duration · " + UNKNOWN
     )
     timing.extend(acquisition(root, record, info))
-    if info:
+    use_spectral = bool(info)
+    if provenance is not None:
+        use_spectral = provenance.processing(
+            record, m, info, metadata, timing, filters, cleaning, logs, details
+        )
+    if use_spectral:
         processing = info.get("processing", [])
         if processing:
             filters.append(

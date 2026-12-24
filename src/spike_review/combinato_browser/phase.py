@@ -1,35 +1,72 @@
-"""On-demand interference histograms. No report or analysis cache is consulted."""
+"""On-demand interference histograms. Reuse group-independent work in memory."""
 
 from concurrent.futures import CancelledError
+from contextlib import nullcontext
 
 import h5py
 import numpy as np
 
-from .recording import sources
-from contextlib import nullcontext
 from spike_review.neo_multisegment_valid_samples import MultiSegmentPacketReader
+from .methods import manifest_for, segment_map
+from .recording import sources
 
 FS = 32000
 STEP = FS // 2
 
 
-def phase_bins(samples, gain):
+_HANN = np.hanning(FS)
+_POSITION = np.arange(STEP) / STEP
+_NOISE = np.r_[52:57, 64:69]
+
+
+def _phase_model(samples, gain):
     """One-second Hann projections, spaced 0.5 s apart with one half-window of context."""
     frames = np.lib.stride_tricks.sliding_window_view(samples, FS)[::STEP]
-    spectrum = np.fft.rfft(frames * (np.hanning(FS) * gain), axis=1)
+    spectrum = np.fft.rfft(frames * (_HANN * gain), axis=1)
     coef = spectrum[:, 60]
-    noise = np.median(abs(spectrum[:, np.r_[52:57, 64:69]]), axis=1)
+    noise = np.median(abs(spectrum[:, _NOISE]), axis=1)
     clear = (abs(coef) >= 3 * np.maximum(1e-8, noise)) & (
         (frames.min(axis=1) > -32767) & (frames.max(axis=1) < 32767)
     )
     delta = np.angle(coef[1:] * coef[:-1].conj())
     usable = clear[1:] & clear[:-1] & (abs(delta) < np.pi / 3)
-    bins = np.full((len(delta), STEP), 255, dtype=np.uint8)
-    pos = np.arange(STEP) / STEP
+    return np.angle(coef[:-1]) / (2 * np.pi), 30 + delta / (2 * np.pi), usable
+
+
+def _bins(initial, rate, pos):
+    cycles = initial + pos * rate
+    # The fractional part is cycles % 1, including for negative phases.
+    return ((cycles - np.floor(cycles)) * 72).astype(np.uint8)
+
+
+def _expand(initial, rate, usable):
+    bins = np.full((len(rate), STEP), 255, dtype=np.uint8)
     for i in np.flatnonzero(usable):
-        cycles = np.angle(coef[i]) / (2 * np.pi) + pos * (30 + delta[i] / (2 * np.pi))
-        bins[i] = np.floor((cycles % 1) * 72)
+        bins[i] = _bins(initial[i], rate[i], _POSITION)
     return bins.ravel()
+
+
+def phase_bins(samples, gain):
+    return _expand(*_phase_model(samples, gain))
+
+
+def _chunk(samples, gain, mask, lo, hi):
+    """Keep the linear phase model and one validity bit per center, not the trace."""
+    model = _phase_model(samples, gain)
+    bins = _expand(*model)
+    valid = mask[lo - 24 : hi + 49]
+    if not valid.all():
+        # A chunk has at most 320,073 samples including the waveform guard.
+        bad = np.empty(len(valid) + 1, dtype=np.int32)
+        bad[0] = 0
+        np.cumsum(~valid, dtype=np.int32, out=bad[1:])
+        bins[bad[74:] != bad[:-74]] = 255
+    first, last = lo // FS, (hi - 1) // FS
+    exposure = np.empty((last - first + 1, 72), dtype=np.int64)
+    for row, sec in enumerate(range(first, last + 1)):
+        section = bins[max(0, sec * FS - lo) : min(hi, (sec + 1) * FS) - lo]
+        exposure[row] = np.bincount(section, minlength=72)[:72]
+    return model[:2], np.packbits(bins < 72, bitorder="little"), exposure
 
 
 def reference_reader(path):
@@ -65,7 +102,7 @@ def reference_reader(path):
     return MultiSegmentPacketReader(raw), gain
 
 
-def histogram(parts, paths, mask, times, clock, cancel):
+def histogram(parts, paths, mask, times, clock, cancel, *, cache=None):
     """Count only complete valid waveform windows. Never interpolate across a break."""
     n = parts[-1]["combined_stop"]
     if len(mask) != n or mask.dtype != np.bool_:
@@ -81,7 +118,7 @@ def histogram(parts, paths, mask, times, clock, cancel):
         start = part["combined_start"]
         rel = np.rint((times - part["time_start_ms"]) * (FS / 1000)).astype(np.int64)
         local = rel[(rel >= 0) & (rel < part["combined_stop"] - start)]
-        local_times.append(local)
+        local_times.append(np.sort(local))
         active[(start + local) // FS] = True
     if sum(map(len, local_times)) != len(times):
         raise ValueError("Events fall outside the verified recording intervals.")
@@ -125,19 +162,26 @@ def histogram(parts, paths, mask, times, clock, cancel):
             lo, hi = start + a, start + b
             if not active[lo // FS : (hi - 1) // FS + 1].any():
                 continue
-            samples = reader.read_counts(origin + a - STEP, origin + b + STEP)[:, 0]
-            bins = phase_bins(samples, gain)
-            # Prefix sums reject centers whose [-24, 50) window touches excluded samples.
-            bad = np.r_[0, np.cumsum(~mask[lo - 24 : hi + 49])]
-            bins[bad[74:] != bad[:-74]] = 255
-            for sec in range(lo // FS, (hi - 1) // FS + 1):
-                section = bins[max(0, sec * FS - lo) : min(hi, (sec + 1) * FS) - lo]
-                exposure[sec] += np.bincount(section, minlength=72)[:72]
-            indices = local[(local >= a) & (local < b)] - a
-            values = bins[indices]
-            good = values < 72
-            events += np.bincount(values[good], minlength=72)
-            np.add.at(counts, (lo + indices[good]) // FS, 1)
+            key = (path, origin + a, lo, hi, gain)
+            chunk = cache.get(key) if cache is not None else None
+            if chunk is None:
+                samples = reader.read_counts(origin + a - STEP, origin + b + STEP)[:, 0]
+                chunk = _chunk(samples, gain, mask, lo, hi)
+                # Keep at most ~23 MiB. Avoid sequential eviction on long recordings.
+                if cache is not None and len(cache) < 512:
+                    cache[key] = chunk
+            (initial, rate), valid, seconds = chunk
+            first = lo // FS
+            exposure[first : first + len(seconds)] += seconds
+            left, right = np.searchsorted(local, [a, b])
+            if left == right:
+                continue
+            indices = local[left:right] - a
+            indices = indices[((valid[indices // 8] >> (indices % 8)) & 1) != 0]
+            frame, pos = np.divmod(indices, STEP)
+            values = _bins(initial[frame], rate[frame], _POSITION[pos])
+            events += np.bincount(values, minlength=72)
+            np.add.at(counts, (lo + indices) // FS, 1)
     if not events.sum():
         raise ValueError("No events with a clear, unclipped 60 Hz reference.")
     expected = (
@@ -147,13 +191,19 @@ def histogram(parts, paths, mask, times, clock, cancel):
 
 
 def reference_for(record, records):
+    if not record.get("portable"):
+        channel = record.get("phase_reference")
+        if not channel or channel == record["channel"]:
+            return None
+        return dict(
+            record,
+            channel=channel,
+            session=record.get("phase_session", record["session"]),
+        )
+
     from ..datasets import compatible
 
-    if (
-        not record.get("portable")
-        or not record.get("mask_verified")
-        or record["rate"] != FS
-    ):
+    if not record.get("mask_verified") or record["rate"] != FS:
         return None
     refs = {
         r["channel"]: r
@@ -170,7 +220,73 @@ def reference_for(record, records):
     return None
 
 
-def calculate(root, record, reference, times, *, cancel):
+def _signature(paths):
+    result = []
+    for path in paths:
+        stat = path.stat()
+        result.append(
+            (
+                path,
+                stat.st_dev,
+                stat.st_ino,
+                stat.st_size,
+                stat.st_mtime_ns,
+                stat.st_ctime_ns,
+            )
+        )
+    return tuple(result)
+
+
+def _chunks(cache, signature):
+    # One worker owns the bounded cache across groups. Never cache event membership.
+    if cache is None:
+        return None
+    if cache.get("signature") != signature:
+        cache.clear()
+        cache.update(signature=signature, chunks={})
+    return cache["chunks"]
+
+
+def calculate(root, record, reference, times, cache=None, *, cancel):
+    if record.get("portable"):
+        return _portable(root, record, reference, times, cache, cancel)
+    # Original Combinato folders require an explicit packet clock for every part.
+    run, m, manifest = manifest_for(record)
+    if (
+        run.get("sample_rate_hz") != FS
+        or run.get("waveform_guard_samples") != [-24, 50]
+        or not m.get("source_clock")
+        or not run.get("mask")
+        or "ms since first retained sample" not in run.get("timestamp_units", "")
+    ):
+        raise ValueError(
+            "A verified packet clock, sample mask and event timing are required."
+        )
+    parts = segment_map(run, m)
+    if m.get("concatenated_segments") and parts != m["concatenated_segments"]:
+        raise ValueError("Recording intervals differ from the sort.")
+    for part in parts:
+        if "source_sample_start" not in part:
+            part["source_sample_start"] = run["source_sample_interval"][0]
+    paths = sources(root, reference)
+    if len(paths) == 1:
+        paths *= len(parts)
+    clock_path = manifest.parent / m["source_clock"]
+    mask_path = manifest.parent / run["mask"]
+    inputs = [clock_path, mask_path, *paths]
+    signature = _signature(inputs)
+    chunks = _chunks(cache, signature)
+    with (
+        np.load(clock_path, allow_pickle=False) as clock,
+        h5py.File(mask_path, "r") as f,
+    ):
+        result = histogram(parts, paths, f["mask"], times, clock, cancel, cache=chunks)
+    if _signature(inputs) != signature:
+        raise ValueError("Phase inputs changed. Generate the plot again.")
+    return result
+
+
+def _portable(root, record, reference, times, cache, cancel):
     from ..datasets import mask_data, read, stamp
 
     if read(record["manifest"]).get("provenance", {}).get("waveform_guard_samples") != [
@@ -184,6 +300,7 @@ def calculate(root, record, reference, times, *, cancel):
         for part, offset in zip(record["parts"], record["offsets"], strict=True)
     ]
     mask = mask_data(record)
+    signature = _signature([record["mask"], path])
     with (
         h5py.File(record["mask"], "r")
         if record["mask"].suffix == ".h5"
@@ -196,9 +313,11 @@ def calculate(root, record, reference, times, *, cancel):
             times,
             None,
             cancel,
+            cache=_chunks(cache, signature),
         )
     if (
-        stamp(path) != reference["raw_verified"]
+        _signature([record["mask"], path]) != signature
+        or stamp(path) != reference["raw_verified"]
         or stamp(record["mask"]) != record["mask_verified"]
     ):
         raise ValueError("Input changed. Refresh the recording.")

@@ -325,6 +325,8 @@ def text_label():
 class RecordingInfo(QWidget):
     def __init__(self, browser):
         super().__init__(browser)
+        from .methods import describe
+        self.describe = getattr(browser, "describe_recording", describe)
         self.root = browser.project_root
         self.key = None
         self.job = BackgroundJob("recording-info")
@@ -406,8 +408,6 @@ class RecordingInfo(QWidget):
                 body.hide()
 
     def show_record(self, record):
-        from .methods import describe
-
         if self.key == record["datafile"]:
             return
         self.reset()
@@ -415,7 +415,7 @@ class RecordingInfo(QWidget):
         self.record = dict(record)
         self.label.setText("Reading processing metadata…")
         self.job.submit(
-            describe, self.root, self.record, key=(self.key, "info"), cancellable=True
+            self.describe, self.root, self.record, key=(self.key, "info"), cancellable=True
         )
         self.timer.start(75)
 

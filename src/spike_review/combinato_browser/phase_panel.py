@@ -17,6 +17,7 @@ class PhasePanel:
     def __init__(self, layout, browser):
         self.browser = browser
         self.job = BackgroundJob("phase")
+        self._cache = {}
         self.button = QPushButton("Generate phase plot")
         self.button.clicked.connect(self.generate)
         layout.addWidget(self.button, 0, Qt.AlignLeft)
@@ -77,10 +78,11 @@ class PhasePanel:
             self.browser.session.record.copy(),
             self.reference,
             np.array(group.times, copy=True),
+            self._cache,
             key=self.context,
             cancellable=True,
         )
-        self.timer.start(75)
+        self.timer.start(20)
 
     def poll(self):
         done = self.job.poll()
