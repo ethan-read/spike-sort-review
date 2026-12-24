@@ -160,6 +160,23 @@ class SessionBrowserTests(unittest.TestCase):
             self.assertEqual(w.version_box.currentText(), "Spectral interpolation (SI)")
             self.assertEqual(nav.version_records(), [nav.records[i]])
 
+    def test_new_recording_defaults_to_regression_and_refresh_keeps_manual_si(self):
+        w = self.window
+        nav = w.navigation
+        base = nav.records[0]
+        nav.records[:] = [
+            dict(base, session=session, version=("sorting_comparison", method))
+            for session in ("A", "B")
+            for method in ("Spectral interpolation", "Blocked LR")
+        ]
+        nav.fill_sessions()
+        self.assertEqual(w.version_box.currentText(), "SI + linear regression reference")
+        w.version_box.setCurrentText("Spectral interpolation (SI)")
+        nav.fill_sessions()
+        self.assertEqual(nav.version_records(), [nav.records[0]])
+        w.session_box.setCurrentIndex(1)
+        self.assertEqual(nav.version_records(), [nav.records[3]])
+
     def test_single_segment_groups_methods_without_changing_source_records(self):
         w = self.window
         nav = w.navigation

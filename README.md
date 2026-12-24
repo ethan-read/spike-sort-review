@@ -23,7 +23,7 @@ The first run needs internet access to set up the project's Python 3.11 environm
 
 Replace `$HOME/Downloads` with the folder containing your downloads if necessary. See [setup instructions](docs/setup.md) for optional files and custom storage locations.
 
-The review window opens directly and remembers your last sorting, channel and polarity. Use the top dropdowns and **Open** to switch. Click **Refresh** after adding data. With only the core files, you can still review groups and edit labels and notes.
+The review window opens directly and remembers your last sorting, channel and polarity. Use the top dropdowns and **Open** to switch. Selecting a new recording or segment defaults to **SI + linear regression reference** when available. You can still select SI manually. Click **Refresh** after adding data. With only the core files, you can still review groups and edit labels and notes.
 
 If supplied, place `shared-notes.json` beside the extracted `core` folder and click **Refresh**. Signed comments appear above your private notes only when the original sort, polarity, group and events match. You can replace the shared file without changing any sorting files.
 

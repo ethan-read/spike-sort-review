@@ -60,6 +60,7 @@ class NavigationController:
     def __init__(self, browser, catalog):
         self.browser = browser
         self.catalog = catalog
+        self._version_scope = None
         self.next_candidate_id = None
         self.summary_rows = []
         self.summary_scope = None
@@ -191,7 +192,7 @@ class NavigationController:
         records = self.segment_records()
         names = {r["version"]: method_label(r) for r in records}
         box = self.browser.version_box
-        previous = box.currentText()
+        scope = (self.browser.session_box.currentData(), self.browser.segment_box.currentData())
         choices = []
         for version, name in names.items():
             if list(names.values()).count(name) > 1:
@@ -201,9 +202,12 @@ class NavigationController:
         choices.sort(key=lambda item: ({SI: 0, LR: 1}.get(item[0], 2), item[0].casefold()))
         prior = box.currentData()
         self.refill(box, choices)
-        if prior not in names and previous and box.findText(previous) >= 0:
+        # Keep a manual selection on refresh, but start each recording/segment on LR.
+        if scope != self._version_scope or prior not in names:
+            preferred = next((v for _, v in choices if names[v] == LR), None)
             with QSignalBlocker(box):
-                box.setCurrentText(previous)
+                self.restore(box, preferred)
+        self._version_scope = scope
         for i, (_, version) in enumerate(choices):
             bands = {self.bandpass(r) for r in records if r["version"] == version}
             band = next(iter(bands)) if len(bands) == 1 else None
