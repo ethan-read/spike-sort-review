@@ -24,6 +24,7 @@ from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
 from spike_review.waveform_projection_pane import WaveformProjectionPane
 from .wire_panel import WirePanel
 from .phase_panel import PhasePanel
+from .place_field_panel import PlaceFieldPanel
 from .navigation import LR, SI
 from .individual_events import IndividualEvents
 from .thumbnails import WideThumbnailDelegate
@@ -252,6 +253,8 @@ def build_thumbnails(window):
     window.tabWidget.addTab(window.individual_events, "Individual events")
     window.projection_pane = WaveformProjectionPane(window)
     window.tabWidget.addTab(window.projection_pane, "Waveform PCA")
+    window.place_fields = PlaceFieldPanel(window)
+    window.tabWidget.addTab(window.place_fields, "Place fields")
 
 
 def build_navigation(window):

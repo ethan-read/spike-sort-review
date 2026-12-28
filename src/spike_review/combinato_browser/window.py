@@ -57,7 +57,7 @@ class SessionBrowser(SpikeSorter):
         self.timeline = TimelineController(self)
         super().__init__(parent=None, arg=[])
         build_browser_ui(self)
-        self.sort_features = (self.thumbnails, self.timeline, self.overlap, self.wire_panel, self.individual_events)
+        self.sort_features = (self.thumbnails, self.timeline, self.overlap, self.wire_panel, self.individual_events, self.place_fields)
         self.navigation.fill_sessions()
         self.navigation.update_navigation_buttons()
         message = (
@@ -422,6 +422,8 @@ class SessionBrowser(SpikeSorter):
             self.projection_pane.ensure_current()
         else:
             self.projection_pane.timer.stop()
+        if self.tabWidget.currentWidget() is self.place_fields:
+            self.place_fields.ensure_current()
 
     def _autosave(self):
         return self.curation.save()
@@ -544,7 +546,9 @@ class SessionBrowser(SpikeSorter):
                 for widget, enabled, reason in (
                     (self.individual_events,self.caps["events"],self.caps["reason"]),
                     (self.wire_panel,self.caps["stack"] or self.caps["overlap"],
-                     "Needs another channel with matching packet clock.")):
+                     "Needs another channel with matching packet clock."),
+                    (self.place_fields,self.caps["behavior"],
+                     "Needs movement data from the same time as this recording.")):
                     index=self.tabWidget.indexOf(widget)
                     if not enabled and self.tabWidget.currentWidget() is widget:
                         self.tabWidget.setCurrentWidget(self.oneGroupTab)

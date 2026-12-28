@@ -104,6 +104,18 @@ The component's `checksums.json` covers the actual compressed files. The source 
 
 **Generate phase plot** uses group times, a verified validity mask and a separate verified raw wire with a matching packet clock and intervals. The viewer supports 32 kHz recordings with `provenance.waveform_guard_samples` equal to `[-24, 50]`. Set `phase_reference` in the sort manifest to the channel name of that wire. If omitted, the viewer can use a single unambiguous compatible reference. Hover over the button to see the reference. No saved phase report is read or required.
 
+## Optional movement data
+
+The **Place fields** tab needs player positions in a `behavior` folder beside `core`. Each session has a `behavior.json` and a `positions.h5` holding one x, y, z row per millisecond. `start_ms` is on the packet clock of the recording. To create the folder from preprocessed `<subject>/<recording>/behav.parquet` files, run
+
+```sh
+uv run --locked --with "pyarrow<22" python -m spike_review.import_behavior "path to processed" "$HOME/SpikeReviewData"
+```
+
+The import copies the files and never replaces an existing `behavior` folder. A session is offered when its subject matches and its time overlaps the recording. The sort needs its verified `clock.npz`.
+
+Spikes are paired with positions by millisecond. The firing rate map divides spikes by time per voxel after smoothing both. Only recorded and unmasked time counts. The tab does not test whether the spatial tuning is significant.
+
 ## Optional sorting recipe
 
 New core exports add `method_id` (`si`, `lrr` or null) and `sorting_settings_sha256` to the manifest. The digest covers the adjacent UTF-8 `sorting_settings.json`. Schema 1 stores the method, recorded provenance and reconstructed defaults separately. A null defaults field means review only. See [named sorting](sorting.md) for requirements.

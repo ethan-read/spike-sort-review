@@ -35,6 +35,37 @@ New voltage exports stay compressed on disk. Open the dataset directly after ext
 
 **Reset sort…** works on your private reviews. Choose the open session or everything in the attached dataset, including named sortings. The confirmation shows the number of channel sorts. Reset keeps the reserved Artifacts and Unassigned groups, marks groups made entirely of automatic artifact clusters as Artifact, sets other groups to Multi-unit and lowers confidence to Low. Notes and group membership stay intact. Reset clears undo and redo. Recovery copies of changed files stay in the reviewer directory under `outputs/curation_backups`.
 
+## Add movement data
+
+The **Place fields** tab shows where the current group fired: the movement with spikes, a 3D firing rate map in Hz and its projections to the three planes. It needs the optional `preprocessed_behav` folder. Everything else works without it.
+
+1. Set up the core data first, as described above.
+2. Download `preprocessed_behav` (about 2.1 GB) from the lab file share. If it arrives as a ZIP, extract it. Keep it outside this repository, for example in Downloads, with this structure:
+
+   ```text
+   preprocessed_behav/
+     subject_1/
+       2020-08-22/behav.parquet
+       2020-08-23/behav.parquet
+     subject_2/
+       2020-10-22/behav.parquet
+   ```
+
+3. From this repository, run the import once. Replace the first path if you saved the folder elsewhere.
+
+   ```sh
+   uv run --locked --with "pyarrow<22" python -m spike_review.import_behavior "$HOME/Downloads/preprocessed_behav" "$HOME/SpikeReviewData"
+   ```
+
+4. Click **Refresh** in the viewer, or open it again. Select a group and then the **Place fields** tab.
+
+The import writes smaller copies (about 360 MB) to `SpikeReviewData/behavior`, beside `core`. Do not put the Parquet files there yourself, because the viewer does not read them directly. Afterwards you can delete the download. Keep the subject and date folder names, since they link each session to its recording.
+
+- **The tab is greyed out.** The open recording has no movement data from the same time. Check that the import finished, then click **Refresh**.
+- **The import stops with "Preserved existing".** Movement data is already installed. To replace it, move `SpikeReviewData/behavior` elsewhere first and run the import again.
+
+See the [format details](docs/dataset-format.md#optional-movement-data) for file contents and timing.
+
 ## Try a different sorting
 
 With cleaned traces and a separately installed SPC executable, run a named experiment from the terminal. Replace the example recording and channel with your own.

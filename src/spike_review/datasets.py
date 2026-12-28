@@ -255,6 +255,8 @@ def _core(root, path, data, workspace, cancel, cache):
                     trace_status="Missing trace · " + ref["name"],
                     mask=None,
                     raw=None,
+                    clock_file=None,
+                    behavior=[],
                 )
             )
     if not result:
@@ -294,6 +296,8 @@ def shared_notes(path):
 
 def scan(root, workspace=PROJECT_ROOT, cache=None, *, cancel=None):
     """Inventory the selected local tree without reading continuous voltage samples."""
+    from . import movement
+
     root = Path(root).resolve(strict=True)
     if not root.is_dir():
         raise ValueError("Choose a data folder")
@@ -301,6 +305,7 @@ def scan(root, workspace=PROJECT_ROOT, cache=None, *, cancel=None):
     cache = {} if cache is None else cache
     traces = defaultdict(list)
     sorts = []
+    behavior = defaultdict(list)
     errors = []
     for directory, folders, files in os.walk(
         root, onerror=lambda exc: errors.append(str(exc))
@@ -310,7 +315,7 @@ def scan(root, workspace=PROJECT_ROOT, cache=None, *, cancel=None):
             for f in folders
             if not f.startswith(".") and not (Path(directory) / f).is_symlink()
         )
-        for name in ("trace.json", "sort.json"):
+        for name in ("trace.json", "sort.json", movement.MANIFEST):
             if cancel.is_set():
                 raise CancelledError()
             if name not in files:
@@ -319,6 +324,10 @@ def scan(root, workspace=PROJECT_ROOT, cache=None, *, cancel=None):
             try:
                 if path.is_symlink():
                     raise ValueError("Manifest must be a local file")
+                if name == movement.MANIFEST:
+                    session = movement.read_session(root, path)
+                    behavior[session["subject"]].append(session)
+                    continue
                 data = read(path)
                 if name == "trace.json":
                     traces[data["id"]].append((path, data))
@@ -367,6 +376,13 @@ def scan(root, workspace=PROJECT_ROOT, cache=None, *, cancel=None):
                     r[kind + "_sha256"] = data.get(kind + "_sha256")
                 except (OSError, ValueError) as exc:
                     errors.append(f"{path.name} · {kind} input unavailable · {exc}")
+            r["behavior"] = behavior[r["subject"]]
+            clock_file = data.get("provenance", {}).get("clock")
+            if clock_file:
+                try:
+                    r["clock_file"] = resolve(root, path, clock_file)
+                except (OSError, ValueError) as exc:
+                    errors.append(f"{path.name} · clock unavailable · {exc}")
             records.append(r)
     try:
         shared = shared_notes(root / "shared-notes.json")
@@ -502,6 +518,8 @@ def _verify_trace(r, cache, cancel):
 
 
 def open_run(records, run_id, cache, voltage=True, *, cancel):
+    from . import movement
+
     selected = next(r for r in records if r["run_key"] == run_id)
     result = []
     for item in records:
@@ -523,6 +541,7 @@ def open_run(records, run_id, cache, voltage=True, *, cancel):
                 r["trace_status"] = "Voltage skipped · use Refresh to verify"
                 r["trace"] = None
         verify_optional(r, cache, cancel)
+        movement.attach(r)
         if r["trace"]:
             try:
                 _verify_trace(r, cache, cancel)
@@ -602,6 +621,7 @@ def capabilities(record, records):
         stack=stack,
         overlap=peer,
         raw=bool(record.get("raw_verified")),
+        behavior=bool(record.get("behavior")),
         reason=reason,
     )
 

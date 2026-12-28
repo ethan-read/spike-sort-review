@@ -443,6 +443,8 @@ def local_rows(parent, path, cancel, cache):
             "mask_sha256",
             "raw",
             "raw_sha256",
+            "clock_file",
+            "behavior",
         ):
             if key in parent:
                 row[key] = parent[key]

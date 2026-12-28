@@ -710,7 +710,7 @@ def validate(root):
     sizes = {}
     # A download may include complete methods or individual subject/method pairs.
     parts = sorted(p.name for p in root.glob("traces-*") if p.is_dir())
-    for kind in ("core", "traces", *parts):
+    for kind in ("core", "traces", "behavior", *parts):
         folder = root / kind
         if kind != "core" and not folder.exists():
             continue
