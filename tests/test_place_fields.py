@@ -158,7 +158,7 @@ class MovementData(unittest.TestCase):
         self.assertEqual((occupancy.usable.argmax(), occupancy.usable.sum()), (100, 2001))
         times = browser.current_group().times
         np.testing.assert_array_equal(
-            firing.spikes, occupancy.positions[np.rint(times).astype(int) + 100]
+            firing.spikes, occupancy.positions[np.floor(times + 0.5).astype(int) + 100]
         )
         self.assertEqual(len(panel.figure.axes), 3)
 
@@ -178,7 +178,7 @@ class MovementData(unittest.TestCase):
         self.assertIs(panel.result[0], occupancy)
         self.assertNotEqual(len(panel.result[1].spikes), len(firing.spikes))
         next(component.glob("*/positions.h5")).write_bytes(b"changed")
-        panel.reset()
+        # Even the same selected group must refresh when its inputs change.
         panel.ensure_current()
         self.wait(lambda: not panel.job.busy, panel.poll)
         self.assertIsNone(panel.result)
@@ -213,15 +213,86 @@ class MovementData(unittest.TestCase):
         )
         clock = np.array([0, 3200]), np.array([1_000_000, 1_150_000])
         session = dict(start_ms=990, sample_count=300)
-        with patch.object(datasets, "mask_intervals", return_value=np.array([[20.0, 30.0]])):
-            usable = movement.usable_ms(record, session, clock, Event())
+        with patch.object(
+            datasets, "mask_intervals", return_value=np.array([[20.0, 30.0]])
+        ):
+            spans = movement.valid_spans(record, Event())
+            dwell = movement.exposure_ms(record, session, clock, spans)
+        usable = dwell > 0
+        self.assertEqual(dwell.sum(), 190)
+        np.testing.assert_array_equal(dwell[[10, 30, 40, 110, 160, 260]], 0.5)
         expected = np.zeros(300, bool)
         expected[10:111] = expected[160:261] = True
         expected[31:40] = False
         np.testing.assert_array_equal(usable, expected)
 
+    def test_fractional_exposure_with_nonzero_source_offset(self):
+        record = dict(
+            rate=32000,
+            parts=[dict(combined_start=0, combined_stop=32, time_start_ms=0.0)],
+            offsets=[960000],
+        )
+        clock = np.array([960000]), np.array([CLOCK_US + 123])
+        session = dict(start_ms=CLOCK_US // 1000, sample_count=3)
+        spans = np.array([[0.0, 1.0]])
+        dwell = movement.exposure_ms(record, session, clock, spans)
+        np.testing.assert_allclose(dwell, [0.377, 0.623, 0], atol=1e-12, rtol=0)
+        occupancy = measure_occupancy(np.full((3, 3), 5.0), dwell, cancel=Event())
+        self.assertAlmostEqual(occupancy.smooth_dwell[0, 0, 0], 1.0)
+
+    def test_mask_and_clock_changes_invalidate_cached_dwell(self):
+        self.import_sessions({"2001-01-02": START_MS})
+        records, errors = datasets.scan(self.folder, self.root / "other")
+        self.assertFalse(errors)
+        record = datasets.open_run(records, "one", {}, cancel=Event())[0]
+        session = record["behavior"][0]
+        cache = {}
+        # These detections map to the same position, across a mask boundary.
+        times = np.array([20.125, 20.25, 20.375])
+
+        def compute():
+            return movement.calculate(record, session, times, cache, cancel=Event())
+
+        mask = self.root / "mask.npy"
+        valid = np.ones(64000, dtype=bool)
+        valid[648:652] = False
+        np.save(mask, valid)
+        record.update(mask=mask, mask_verified=datasets.stamp(mask))
+        first, firing = compute()
+        self.assertEqual((len(firing.spikes), firing.outside), (2, 1))
+        self.assertIs(compute()[0], first)
+        valid[:] = False
+        np.save(mask, valid)
+        with self.assertRaisesRegex(ValueError, "Mask changed"):
+            compute()
+        record["mask_verified"] = datasets.stamp(mask)
+        empty, firing = compute()
+        self.assertFalse(empty.usable.any())
+        self.assertFalse(empty.smooth_dwell.any())
+        self.assertEqual(firing.outside, 3)
+        record["mask_verified"] = None
+        restored, firing = compute()
+        self.assertEqual(len(firing.spikes), 3)
+        # Samples 270 and 271 have distinct coordinates in the synthetic swim.
+        _, tie = movement.calculate(
+            record, session, np.array([170.5]), cache, cancel=Event()
+        )
+        np.testing.assert_array_equal(tie.spikes, restored.positions[[271]])
+        with np.load(record["clock_file"]) as f:
+            data = dict(f)
+        data["packet_timestamps_us"] += 1000
+        np.savez(record["clock_file"], **data)
+        record["clock"] = hashlib.sha256(
+            data["packet_timestamps_us"].astype("<i8").tobytes()
+            + data["valid_sample_counts"].astype("<i8").tobytes()
+        ).hexdigest()
+        shifted, _ = compute()
+        self.assertEqual(shifted.usable.argmax(), restored.usable.argmax() + 1)
+
     def test_import_never_replaces_or_leaves_partial_data(self):
-        with patch.object(import_behavior, "import_session", side_effect=OSError("full")):
+        with patch.object(
+            import_behavior, "import_session", side_effect=OSError("full")
+        ):
             with self.assertRaises(OSError):
                 self.import_sessions({"2001-01-02": START_MS})
         self.assertEqual([p.name for p in self.folder.iterdir()], ["one"])

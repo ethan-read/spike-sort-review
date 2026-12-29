@@ -10,7 +10,7 @@ from matplotlib.ticker import MaxNLocator
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from ..movement import calculate
+from ..movement import calculate, occupancy_key
 from ..place_fields import AXES, GRID, POOL_SIZE, VOXEL_SIZE, project
 from .messages import input_error
 from .tasks import BackgroundJob
@@ -93,7 +93,13 @@ class PlaceFieldPanel(QWidget):
             elif group is not None:
                 self._empty("This group has no events.")
             return
-        key = (self.browser.opened_sort, group.groupId, session["id"])
+        try:
+            inputs = occupancy_key(self.browser.session.record, session)
+        except OSError as exc:
+            self.reset()
+            self._empty(input_error(exc))
+            return
+        key = (self.browser.opened_sort, group.groupId, inputs)
         if key == self.key and group.times is self.times:
             return
         self.key, self.times, self.result = key, group.times, None

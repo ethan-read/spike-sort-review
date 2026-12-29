@@ -35,7 +35,9 @@ def check(cancel: Event) -> None:
         raise CancelledError()
 
 
-def smooth_counts(positions: np.ndarray, cancel: Event) -> np.ndarray:
+def smooth_counts(
+    positions: np.ndarray, cancel: Event, weights: np.ndarray | None = None
+) -> np.ndarray:
     """Sum of truncated distance weights around each voxel center."""
     total = np.zeros(np.prod(GRID))
     for start in range(0, len(positions), 200_000):
@@ -49,29 +51,32 @@ def smooth_counts(positions: np.ndarray, cancel: Event) -> np.ndarray:
             near = np.flatnonzero(distance < SMOOTHING_RADIUS**2)
             cell = base[:, near] + np.array(steps)[:, None]
             inside = ((cell >= 0) & (cell < np.array(GRID)[:, None])).all(axis=0)
+            indices = near[inside]
+            contribution = np.exp(-0.5 * np.sqrt(distance[indices]))
+            if weights is not None:
+                contribution *= weights[start + indices]
             total += np.bincount(
                 np.ravel_multi_index(cell[:, inside], GRID),
-                weights=np.exp(-0.5 * np.sqrt(distance[near[inside]])),
+                weights=contribution,
                 minlength=len(total),
             )
     return total.reshape(GRID)
 
 
 def measure_occupancy(
-    positions: np.ndarray, usable: np.ndarray, *, cancel: Event
+    positions: np.ndarray, exposure_ms: np.ndarray, *, cancel: Event
 ) -> Occupancy:
     """Weigh time per voxel over the recorded and unmasked milliseconds only."""
+    usable = exposure_ms > 0
     return Occupancy(
         positions=positions,
         usable=usable,
-        smooth_dwell=smooth_counts(positions[usable], cancel),
+        smooth_dwell=smooth_counts(positions[usable], cancel, exposure_ms[usable]),
     )
 
 
 def divide(numerator: np.ndarray, denominator: np.ndarray) -> np.ndarray:
-    return np.divide(
-        numerator, denominator, out=np.zeros(GRID), where=denominator > 0
-    )
+    return np.divide(numerator, denominator, out=np.zeros(GRID), where=denominator > 0)
 
 
 def spatial_firing(

@@ -114,7 +114,7 @@ uv run --locked --with "pyarrow<22" python -m spike_review.import_behavior "path
 
 The import copies the files and never replaces an existing `behavior` folder. A session is offered when its subject matches and its time overlaps the recording. The sort needs its verified `clock.npz`.
 
-Spikes are paired with positions by millisecond. The firing rate map divides spikes by time per voxel after smoothing both. Only recorded and unmasked time counts. The tab does not test whether the spatial tuning is significant.
+Each detection counts separately, even when several share a position. The viewer checks the exact event time against the recording and exclusion intervals before choosing the nearest position sample. A tie goes to the later sample. Each position represents the millisecond centered on its timestamp, weighted by the fraction recorded and unmasked. The firing rate map divides spikes by time per voxel after smoothing both. Only recorded and unmasked time counts. The tab does not test whether the spatial tuning is significant.
 
 ## Optional sorting recipe
 

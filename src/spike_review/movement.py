@@ -51,7 +51,11 @@ def load_clock(record: dict) -> tuple[np.ndarray, np.ndarray]:
 
 
 def to_clock_ms(
-    times: np.ndarray, record: dict, clock: tuple[np.ndarray, np.ndarray]
+    times: np.ndarray,
+    record: dict,
+    clock: tuple[np.ndarray, np.ndarray],
+    *,
+    origin_ms=0,
 ) -> np.ndarray:
     """Map recording time to packet clock time through the original sample numbers."""
     starts, timestamps = clock
@@ -62,12 +66,12 @@ def to_clock_ms(
     samples += np.array(record["offsets"])[part]
     packet = np.clip(np.searchsorted(starts, samples, side="right") - 1, 0, None)
     elapsed_us = (samples - starts[packet]) * 1e6 / record["rate"]
-    return (timestamps[packet] + elapsed_us) / 1000
+    # Subtract the epoch in integer microseconds before adding sub-ms offsets.
+    relative_us = timestamps[packet].astype(np.int64) - origin_ms * 1000
+    return (relative_us + elapsed_us) / 1000
 
 
-def recorded_windows(
-    record: dict, clock: tuple[np.ndarray, np.ndarray]
-) -> np.ndarray:
+def recorded_windows(record: dict, clock: tuple[np.ndarray, np.ndarray]) -> np.ndarray:
     # The end of a window belongs to its last sample, not to the next segment.
     sample_ms = 1000 / record["rate"]
     windows = np.array(datasets.windows(record)) - [0, sample_ms]
@@ -110,43 +114,87 @@ def load_positions(session: dict, cancel: Event) -> np.ndarray:
     return positions
 
 
-def usable_ms(
-    record: dict, session: dict, clock: tuple[np.ndarray, np.ndarray], cancel: Event
-) -> np.ndarray:
-    """True for behavior milliseconds that were recorded and not masked."""
-    count, start = session["sample_count"], session["start_ms"]
-    usable = np.zeros(count, dtype=bool)
-    for first, last in np.rint(recorded_windows(record, clock) - start).astype(int):
-        usable[max(0, first) : max(0, last + 1)] = True
+def valid_spans(record: dict, cancel: Event) -> np.ndarray:
+    """Half-open intervals on the event axis, split at every segment and mask."""
     excluded = datasets.mask_intervals(record, cancel=cancel)
+    windows = np.asarray(datasets.windows(record))
     if excluded is None or not len(excluded):
-        return usable
-    edges = to_clock_ms(excluded.ravel(), record, clock).reshape(-1, 2) - start
-    # Only drop milliseconds that are masked from beginning to end.
-    first = np.clip(np.ceil(edges[:, 0] + 0.5), 0, count).astype(int)
-    stop = np.clip(np.floor(edges[:, 1] - 0.5) + 1, 0, count).astype(int)
-    long_enough = stop > first
-    change = np.zeros(count + 1, dtype=int)
-    np.add.at(change, first[long_enough], 1)
-    np.add.at(change, stop[long_enough], -1)
-    return usable & (np.cumsum(change[:-1]) == 0)
+        return windows
+    spans = []
+    for begin, end in windows:
+        first = np.searchsorted(excluded[:, 1], begin, side="right")
+        stop = np.searchsorted(excluded[:, 0], end)
+        edges = np.clip(excluded[first:stop], begin, end)
+        spans.append(np.r_[begin, edges.ravel(), end].reshape(-1, 2))
+    valid = np.concatenate(spans)
+    return valid[valid[:, 1] > valid[:, 0]]
+
+
+def exposure_ms(record, session, clock, spans):
+    """Integrate valid time in bins centered on the behavior timestamps."""
+    count = session["sample_count"]
+    # Map the final sample before advancing to the exclusive end. The next
+    # sample may be in another segment, across a packet-clock gap.
+    step = 1000 / record["rate"]
+    edges = to_clock_ms(
+        (spans - [0, step]).ravel(), record, clock, origin_ms=session["start_ms"]
+    ).reshape(-1, 2)
+    edges += [0.5, 0.5 + step]
+    edges = np.clip(edges, 0, count)
+    # A span contributes one ms to interior bins and fractions at its ends.
+    changes = np.zeros(count + 1, dtype=np.int64)
+    partial = np.zeros(count + 1)
+    for edge, sign in zip(edges.T, (1, -1)):
+        index = edge.astype(np.int64)
+        np.add.at(changes, index, sign)
+        np.add.at(partial, index, sign * (index - edge))
+    return np.clip(np.cumsum(changes[:-1]) + partial[:-1], 0, 1)
+
+
+def occupancy_key(record, session):
+    """Include all inputs to the mapping, even after reopening the same run."""
+    mask = record.get("mask") if record.get("mask_verified") else None
+    return (
+        record["run_key"],
+        record["rate"],
+        tuple(record["offsets"]),
+        tuple(datasets.windows(record)),
+        record["clock"],
+        record["clock_file"],
+        datasets.stamp(record["clock_file"]),
+        mask,
+        record.get("mask_verified"),
+        datasets.stamp(mask) if mask is not None else None,
+        session["id"],
+        session["start_ms"],
+        session["sample_count"],
+        session["sha256"],
+        session["path"],
+        datasets.stamp(session["path"]),
+    )
 
 
 def calculate(
     record: dict, session: dict, times: np.ndarray, cache: dict, *, cancel: Event
 ) -> tuple[Occupancy, SpatialFiring]:
     """Reuse the movement part while only the selected group changes."""
-    key = (record["run_key"], session["id"], datasets.stamp(session["path"]))
+    key = occupancy_key(record, session)
     clock = load_clock(record)
     if cache.get("key") != key:
         cache.clear()
+        spans = valid_spans(record, cancel)
         occupancy = measure_occupancy(
             load_positions(session, cancel),
-            usable_ms(record, session, clock, cancel),
+            exposure_ms(record, session, clock, spans),
             cancel=cancel,
         )
-        cache.update(key=key, occupancy=occupancy)
-    spike_ms = np.rint(to_clock_ms(times, record, clock) - session["start_ms"])
+        cache.update(key=key, occupancy=occupancy, spans=spans)
+    # Check exact event times before rounding to a behavior position.
+    spans = cache["spans"]
+    valid = np.searchsorted(spans.ravel(), times, side="right") % 2 == 1
+    spike_ms = np.full(len(times), -1, dtype=np.int64)
+    relative = to_clock_ms(times[valid], record, clock, origin_ms=session["start_ms"])
+    spike_ms[valid] = np.floor(relative + 0.5).astype(np.int64)
     return cache["occupancy"], spatial_firing(
-        cache["occupancy"], spike_ms.astype(np.int64), cancel=cancel
+        cache["occupancy"], spike_ms, cancel=cancel
     )
