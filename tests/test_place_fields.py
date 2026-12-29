@@ -66,6 +66,14 @@ class PlaceFields(unittest.TestCase):
             np.testing.assert_array_equal(np.isnan(flat), ~visited.any(axis=axis))
             np.testing.assert_allclose(flat[~np.isnan(flat)], 1000)
 
+    def test_two_detections_in_one_millisecond_count_twice(self):
+        occupancy = measure_occupancy(
+            np.full((1000, 3), 5.0), np.ones(1000), cancel=Event()
+        )
+        firing = spatial_firing(occupancy, np.array([87, 87]), cancel=Event())
+        self.assertEqual(len(firing.spikes), 2)
+        self.assertEqual(firing.smooth_rate[0, 0, 0], 2.0)
+
     def test_cancellation(self):
         cancel = Event()
         cancel.set()

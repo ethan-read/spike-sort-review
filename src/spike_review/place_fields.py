@@ -81,9 +81,11 @@ def spatial_firing(
     in_range = spike_ms[(spike_ms >= 0) & (spike_ms < len(occupancy.positions))]
     paired = in_range[occupancy.usable[in_range]]
     check(cancel)
-    weights = smooth_counts(occupancy.positions[np.unique(paired)], cancel)
+    # Several distinct detections may share the same position sample.
+    spikes = occupancy.positions[paired]
+    weights = smooth_counts(spikes, cancel)
     return SpatialFiring(
-        spikes=occupancy.positions[paired],
+        spikes=spikes,
         smooth_rate=1000 * divide(weights, occupancy.smooth_dwell),
         outside=len(spike_ms) - len(paired),
     )
